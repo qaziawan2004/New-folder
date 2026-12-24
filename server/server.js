@@ -7,15 +7,20 @@ import reports from "./routes/reports.js";
 
 const { PORT = 5170, MONGO_URI, ADMIN_PASSWORD, JWT_SECRET } = process.env;
 if (!MONGO_URI || !ADMIN_PASSWORD || !JWT_SECRET) {
-  console.error("Fill in server/.env (see .env.example)");
-  process.exit(1);
+  throw new Error("Missing required server environment variables: MONGO_URI, ADMIN_PASSWORD, and JWT_SECRET.");
 }
-mkdirSync("uploads", { recursive: true });
+const isVercel = process.env.VERCEL === "1";
+const allowedOrigins = process.env.CLIENT_ORIGIN
+  ?.split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
 
 const app = express();
-app.use(cors(), express.json());
+if (!isVercel) mkdirSync("uploads", { recursive: true });
+app.use(cors({ origin: allowedOrigins?.length ? allowedOrigins : true }), express.json());
 app.use("/uploads", express.static("uploads"));
 app.use("/api", reports);
+app.get("/healthz", (req, res) => res.json({ status: "ok" }));
 app.use((err, req, res, next) => {
   console.error(err.message);
   const bad = ["ValidationError", "CastError", "MulterError"].includes(err.name);
@@ -23,4 +28,6 @@ app.use((err, req, res, next) => {
 });
 
 await mongoose.connect(MONGO_URI);
-app.listen(PORT, () => console.log(`API on http://localhost:${PORT}`));
+if (!isVercel) app.listen(PORT, () => console.log(`API on http://localhost:${PORT}`));
+
+export default app;

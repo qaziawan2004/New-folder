@@ -42,10 +42,12 @@ export default function App() {
   const [filter, setFilter] = useState("all");
   const [token, setToken] = useState("");
   const [error, setError] = useState("");
+  const [initialLoading, setInitialLoading] = useState(true);
 
   const load = useCallback(() => api("/reports")
     .then((d) => { setReports(d); setError(""); })
-    .catch(() => setError("Can't reach the server. Check that it is running.")), []);
+    .catch(() => setError("Can't reach the server. Check that it is running."))
+    .finally(() => setInitialLoading(false)), []);
 
   useEffect(() => {
     load();
@@ -70,6 +72,28 @@ export default function App() {
   const open = reports.filter((r) => r.status !== "resolved").length;
   const resolved = reports.length - open;
   const countFor = (type) => type === "all" ? reports.length : reports.filter((r) => r.type === type).length;
+
+  if (initialLoading) {
+    return (
+      <main className="loading-screen" role="status" aria-live="polite">
+        <figure className="loading-portrait loading-portrait-left">
+          <img src="/quaid-e-azam.svg" alt="Illustration of Quaid-e-Azam Muhammad Ali Jinnah" />
+          <figcaption><strong>Quaid-e-Azam</strong><span>Founder of Pakistan</span></figcaption>
+        </figure>
+        <div className="loading-content">
+          <span className="loading-kicker">Pakistan · Karachi</span>
+          <h1>Water Crises <span>Alert</span></h1>
+          <p>Connecting communities to every drop.</p>
+          <div className="loading-track" aria-hidden="true"><span /></div>
+          <small>Loading live water reports...</small>
+        </div>
+        <figure className="loading-portrait loading-portrait-right">
+          <img src="/allama-iqbal.svg" alt="Illustration of Allama Muhammad Iqbal" />
+          <figcaption><strong>Allama Iqbal</strong><span>Poet and philosopher</span></figcaption>
+        </figure>
+      </main>
+    );
+  }
 
   return (
     <div className="app">
@@ -158,7 +182,7 @@ export default function App() {
                 <p>{r.description}</p>
                 <small className="meta">{new Date(r.createdAt).toLocaleString()}</small>
               </div>
-              {r.photo && <img className="report-photo" src={BASE + r.photo} alt={`${r.type} in ${r.area}`} />}
+              {r.photo && <img className="report-photo" src={r.photo.startsWith("http") ? r.photo : BASE + r.photo} alt={`${r.type} in ${r.area}`} />}
               <div className="report-actions">
                 <button className="vote-btn" disabled={r.voters.includes(voter)}
                   onClick={() => act(api(`/reports/${r._id}/vote`, json("POST", { voter })))}>
@@ -182,6 +206,7 @@ export default function App() {
         {!token && (
           <details className="admin">
             <summary>Admin login</summary>
+            <p className="admin-help">There is no default password. Use the value configured as <code>ADMIN_PASSWORD</code> by the site administrator.</p>
             <form className="admin-form" onSubmit={login}>
               <input name="password" type="password" placeholder="Admin password" required />
               <button type="submit">Log in</button>
