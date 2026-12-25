@@ -47,7 +47,7 @@ export default function App() {
 
   const load = useCallback(() => api("/reports")
     .then((d) => { setReports(d); setError(""); })
-    .catch(() => setError("Can't reach the server. Check that it is running."))
+    .catch((err) => setError(err.message || "Could not load reports from the API."))
     .finally(() => setReportsReady(true)), []);
 
   useEffect(() => {

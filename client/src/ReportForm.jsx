@@ -20,11 +20,42 @@ const AREAS = [
   { name: "Bahadurabad", aliases: [] },
 ];
 
+const CONCERN_GUIDANCE = {
+  shortage: {
+    label: "No water / shortage",
+    reply: "Let's start with a few simple checks:",
+    steps: [
+      "Check whether nearby homes have the same interruption.",
+      "Keep drinking water in clean, covered containers.",
+      "Add your area and map pin below so the community can see where help is needed.",
+    ],
+  },
+  leakage: {
+    label: "Leaking water line",
+    reply: "Please keep yourself safe while reporting the leak:",
+    steps: [
+      "Stay clear of fast-flowing water and exposed electrical wires.",
+      "Only close a nearby valve if it is safe and easy to reach.",
+      "Add the area, map pin, and an optional photo below.",
+    ],
+  },
+  flooding: {
+    label: "Flooded street",
+    reply: "Here are a few safe next steps:",
+    steps: [
+      "Avoid walking or driving through floodwater.",
+      "Stay away from exposed wires and move to higher ground if water is rising.",
+      "Add the exact area and map pin below so others can avoid the spot.",
+    ],
+  },
+};
+
 const normalize = (value) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 export default function ReportForm({ spot, setSpot, onSaved }) {
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  const [type, setType] = useState("shortage");
   const [area, setArea] = useState("");
   const [showAreas, setShowAreas] = useState(false);
   const [areaStatus, setAreaStatus] = useState("");
@@ -107,6 +138,7 @@ export default function ReportForm({ spot, setSpot, onSaved }) {
     try {
       await api("/reports", { method: "POST", body });
       form.reset();
+      setType("shortage");
       setArea("");
       setAreaStatus("");
       setSpot(null);
@@ -129,12 +161,34 @@ export default function ReportForm({ spot, setSpot, onSaved }) {
 
       <label className="field">
         <span>Problem type</span>
-        <select name="type" aria-label="Problem type" defaultValue="shortage">
+        <select name="type" aria-label="Problem type" value={type} onChange={(e) => setType(e.target.value)}>
           <option value="shortage">No water (shortage)</option>
           <option value="leakage">Leaking line</option>
           <option value="flooding">Flooded street</option>
         </select>
       </label>
+
+      <section className="concern-chat" aria-live="polite" aria-label="Water concern guidance">
+        <div className="chat-user-message">
+          <span>You selected</span>
+          <p>{CONCERN_GUIDANCE[type].label}</p>
+        </div>
+        <div className="chat-assistant-message">
+          <div className="chat-avatar" aria-hidden="true">W</div>
+          <div className="chat-bubble">
+            <strong>Water Watch guide</strong>
+            <p>{CONCERN_GUIDANCE[type].reply}</p>
+            <ul>
+              {CONCERN_GUIDANCE[type].steps.map((step) => <li key={step}>{step}</li>)}
+            </ul>
+            <div className="chat-contact">
+              <span>Need official support? KW&amp;SC customer service:</span>
+              <a href="tel:+9221111597200">+92 21 111 597 200</a>
+              <a href="https://www.kwsc.gos.pk/" target="_blank" rel="noreferrer">Official KW&amp;SC contact</a>
+            </div>
+          </div>
+        </div>
+      </section>
 
       <label className="field">
         <span>Area</span>
