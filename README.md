@@ -2,6 +2,10 @@
 
 Community reports for Karachi water shortages, leakages, and flooding, with a live map and admin status updates.
 
+## Accounts and ratings
+
+The map and public reports can be viewed without signing in. Users create an account with an email and password to submit reports, confirm issues, and rate resolved reports. User passwords are stored as scrypt hashes. Admin access is separate and uses the server's `ADMIN_PASSWORD`; the admin view can update report status and review rating details. There is no default admin password.
+
 ## Run locally
 
 1. Install dependencies in `client` and `server` with `npm install`.
@@ -35,5 +39,7 @@ Deploy the frontend and API as two Vercel projects from this repository:
 3. Deploy. If the frontend URL changes, update `CLIENT_ORIGIN` in the API project and redeploy it.
 
 Vercel builds `VITE_API_URL` into the frontend, so set it before deploying. The admin login uses the API project's `ADMIN_PASSWORD`; an HTTP 401 means the submitted password does not match that environment variable. Change the variable in Vercel rather than disabling authentication.
+
+After both projects are deployed, verify the API project's `/healthz` returns `{"status":"ok"}` and `/api/reports` returns JSON. Set the frontend's `VITE_API_URL` to the API project's origin (not the frontend URL), then redeploy the frontend so the value is included in its build.
 
 New production photo uploads are stored in Vercel Blob because Vercel function filesystems are temporary. Existing local files under `server/uploads` are not migrated automatically.

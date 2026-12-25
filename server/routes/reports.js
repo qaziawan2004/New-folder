@@ -3,6 +3,7 @@ import multer from "multer";
 import { put } from "@vercel/blob";
 import Report from "../models/Report.js";
 import Rating from "../models/Rating.js";
+import User from "../models/User.js";
 import { requireRole } from "../auth.js";
 
 const router = Router();
@@ -27,6 +28,9 @@ async function listReports({ includeRatings = false, userId } = {}) {
   const ratings = reportIds.length
     ? await Rating.find({ reportId: { $in: reportIds } }).select("reportId userId stars createdAt").lean()
     : [];
+  const userIds = includeRatings ? [...new Set(ratings.map(({ userId }) => userId))] : [];
+  const users = userIds.length ? await User.find({ _id: { $in: userIds } }).select("email").lean() : [];
+  const emailByUser = new Map(users.map((user) => [String(user._id), user.email]));
   const byReport = new Map();
   for (const rating of ratings) {
     const key = String(rating.reportId);
@@ -35,9 +39,19 @@ async function listReports({ includeRatings = false, userId } = {}) {
 
   return reports.map((report) => {
     const entries = byReport.get(String(report._id)) || [];
-    const result = { ...report, ratingCount: entries.length };
-    if (includeRatings) result.ratings = entries;
-    if (userId) result.myRating = entries.find((rating) => rating.userId === userId)?.stars || null;
+    const result = { ...report, voteCount: report.voters.length, ratingCount: entries.length };
+    delete result.voters;
+    if (includeRatings) {
+      result.ratings = entries.map((rating) => ({
+        stars: rating.stars,
+        email: emailByUser.get(rating.userId) || "Account unavailable",
+        createdAt: rating.createdAt,
+      }));
+    }
+    if (userId) {
+      result.myRating = entries.find((rating) => rating.userId === userId)?.stars || null;
+      result.hasVoted = report.voters.includes(userId);
+    }
     return result;
   });
 }
@@ -75,7 +89,7 @@ router.post("/reports/:id/vote", requireUser, async (req, res) => {
   const voter = req.auth.id;
   const report = await Report.findByIdAndUpdate(req.params.id,
     { $addToSet: { voters: voter } }, { returnDocument: "after" });
-  res.status(report ? 200 : 404).json(report ?? { message: "Not found" });
+  res.status(report ? 200 : 404).json(report ? { voteCount: report.voters.length } : { message: "Not found" });
 });
 
 router.post("/reports/:id/ratings", requireUser, async (req, res) => {

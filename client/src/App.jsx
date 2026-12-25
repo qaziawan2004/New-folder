@@ -85,8 +85,8 @@ function AdminRatingSummary({ ratings }) {
       {ratings.length > 0 && (
         <ul>
           {ratings.map((rating) => (
-            <li key={`${rating.userId}-${rating.createdAt}`}>
-              {rating.stars} star{rating.stars === 1 ? "" : "s"} · {new Date(rating.createdAt).toLocaleDateString()}
+            <li key={`${rating.email}-${rating.createdAt}`}>
+              {rating.stars} star{rating.stars === 1 ? "" : "s"} · {rating.email} · {new Date(rating.createdAt).toLocaleDateString()}
             </li>
           ))}
         </ul>
@@ -164,7 +164,7 @@ export default function App() {
 
   const shown = reports
     .filter((r) => filter === "all" || r.type === filter)
-    .sort((a, b) => (a.status === "resolved") - (b.status === "resolved") || b.voters.length - a.voters.length);
+    .sort((a, b) => (a.status === "resolved") - (b.status === "resolved") || b.voteCount - a.voteCount);
   const open = reports.filter((r) => r.status !== "resolved").length;
   const resolved = reports.length - open;
   const countFor = (type) => type === "all" ? reports.length : reports.filter((r) => r.type === type).length;
@@ -236,14 +236,14 @@ export default function App() {
             )}
             <Picker spot={spot} onPick={setSpot} />
             {shown.map((r) => (
-              <CircleMarker key={r._id} center={[r.lat, r.lng]} radius={8 + Math.min(r.voters.length, 12)}
+              <CircleMarker key={r._id} center={[r.lat, r.lng]} radius={8 + Math.min(r.voteCount, 12)}
                 pathOptions={{ color: r.status === "resolved" ? "#2e9b6a" : COLORS[r.type], fillColor: r.status === "resolved" ? "#2e9b6a" : COLORS[r.type], fillOpacity: 0.6, weight: 2 }}>
                 <Popup>
                   <div className="popup">
                     <strong>{r.area}</strong>
                     <span className="popup-type" style={{ color: COLORS[r.type] }}>{r.type}</span>
                     <p>{r.description}</p>
-                    <small>{r.status} · {r.voters.length} votes</small>
+                    <small>{r.status} · {r.voteCount} votes</small>
                   </div>
                 </Popup>
               </CircleMarker>
@@ -326,9 +326,9 @@ export default function App() {
               {r.photo && <img className="report-photo" src={r.photo.startsWith("http") ? r.photo : BASE + r.photo} alt={`${r.type} in ${r.area}`} />}
               <div className="report-actions">
                 {userSession && !token ? (
-                  <button className="vote-btn" disabled={r.voters.includes(userSession.user.id)}
+                  <button className="vote-btn" disabled={r.hasVoted}
                     onClick={() => act(api(`/reports/${r._id}/vote`, json("POST", {}, userSession.token)))}>
-                    <span className="vote-icon">▲</span> Me too <span className="vote-count">{r.voters.length}</span>
+                    <span className="vote-icon">▲</span> Me too <span className="vote-count">{r.voteCount}</span>
                   </button>
                 ) : !token ? (
                   <p className="report-action-note">Sign in to confirm this report.</p>

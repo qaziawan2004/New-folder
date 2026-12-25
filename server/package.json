@@ -11,7 +11,8 @@
   },
   "scripts": {
     "start": "node server.js",
-    "start-dev": "node server.js"
+    "start-dev": "node server.js",
+    "test": "node --test"
   },
   "dependencies": {
     "@vercel/blob": "^3.0.1",
