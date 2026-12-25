@@ -51,8 +51,9 @@ const CONCERN_GUIDANCE = {
 };
 
 const normalize = (value) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
+const isInKarachi = ({ lat, lng }) => lat >= 24.6 && lat <= 25.7 && lng >= 66.6 && lng <= 67.7;
 
-export default function ReportForm({ spot, setSpot, onSaved }) {
+export default function ReportForm({ spot, setSpot, onSaved, mapOffline }) {
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [type, setType] = useState("shortage");
@@ -61,6 +62,14 @@ export default function ReportForm({ spot, setSpot, onSaved }) {
   const [areaStatus, setAreaStatus] = useState("");
   const areaEdited = useRef(false);
   const lastLookupAt = useRef(0);
+  const lastSpot = useRef(null);
+  const geocodingUnavailable = useRef(false);
+  const previousMapOffline = useRef(mapOffline);
+
+  useEffect(() => {
+    if (previousMapOffline.current && !mapOffline) geocodingUnavailable.current = false;
+    previousMapOffline.current = mapOffline;
+  }, [mapOffline]);
 
   const suggestions = area.trim()
     ? AREAS.filter(({ name, aliases }) => [name, ...aliases]
@@ -73,12 +82,19 @@ export default function ReportForm({ spot, setSpot, onSaved }) {
 
     const controller = new AbortController();
     let timer;
-    areaEdited.current = false;
+    if (!lastSpot.current || lastSpot.current.lat !== spot.lat || lastSpot.current.lng !== spot.lng) {
+      areaEdited.current = false;
+      lastSpot.current = spot;
+    }
 
     const lookup = async () => {
       const delay = Math.max(0, 1000 - (Date.now() - lastLookupAt.current));
       await new Promise((resolve) => { timer = setTimeout(resolve, delay); });
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || areaEdited.current) return;
+      if (!navigator.onLine || mapOffline || geocodingUnavailable.current) {
+        setAreaStatus("Area lookup is unavailable. Choose a suggestion or enter the area manually.");
+        return;
+      }
 
       setMsg("");
       setAreaStatus("Finding the area name for this map location...");
@@ -111,8 +127,8 @@ export default function ReportForm({ spot, setSpot, onSaved }) {
         }
       } catch (error) {
         if (error.name === "AbortError") return;
-        setAreaStatus("Area lookup failed. Choose a suggestion or enter it manually.");
-        setMsg(error.message);
+        geocodingUnavailable.current = true;
+        setAreaStatus("Area lookup is unavailable. Choose a suggestion or enter the area manually.");
       }
     };
 
@@ -121,11 +137,27 @@ export default function ReportForm({ spot, setSpot, onSaved }) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [spot]);
+  }, [mapOffline, spot]);
 
-  const locate = () => navigator.geolocation.getCurrentPosition(
-    (p) => setSpot({ lat: p.coords.latitude, lng: p.coords.longitude }),
-    () => setMsg("Couldn't get your location. Click the map instead."));
+  const locate = () => {
+    if (!navigator.geolocation) {
+      setMsg("Location isn't available in this browser. Click the map instead.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        const location = { lat: p.coords.latitude, lng: p.coords.longitude };
+        if (!isInKarachi(location)) {
+          setMsg("Your location is outside the Karachi reporting area. Click the map to choose a Karachi location.");
+          return;
+        }
+        setMsg("");
+        setSpot(location);
+      },
+      () => setMsg("Couldn't get your location. Click the map instead."),
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
+    );
+  };
 
   async function send(e) {
     e.preventDefault();

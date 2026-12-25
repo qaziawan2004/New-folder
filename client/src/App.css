@@ -335,6 +335,36 @@ body {
   z-index: 0;
   overflow: hidden;
 }
+.map.map-offline {
+  background-color: #e9f2ef;
+  background-image: linear-gradient(rgba(11, 122, 117, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(11, 122, 117, 0.07) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+.map-offline-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border: 1px solid #e8d9ab;
+  border-radius: 10px;
+  background: #fff9e9;
+  color: #66551e;
+  font-size: 0.82rem;
+}
+.map-offline-notice button {
+  padding: 6px 10px;
+  border: 1px solid #d6c27e;
+  border-radius: 8px;
+  background: #fff;
+  color: #66551e;
+  font-weight: 700;
+  cursor: pointer;
+}
+.map-offline-notice button:disabled { opacity: 0.55; cursor: not-allowed; }
 .leaflet-popup-content-wrapper { border-radius: 10px; }
 .popup strong { display: block; font-size: 0.95rem; color: var(--ink); }
 .popup-type { display: inline-block; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; margin: 2px 0 6px; }
@@ -738,6 +768,7 @@ textarea { resize: vertical; min-height: 100px; }
   cursor: pointer;
 }
 .admin-form button:hover { background: var(--water-dark); }
+.login-error { margin: 10px 0 0; color: #a33b31; font-size: 0.84rem; }
 
 /* Responsive */
 @media (max-width: 1100px) {

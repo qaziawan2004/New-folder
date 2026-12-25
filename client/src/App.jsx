@@ -42,8 +42,10 @@ export default function App() {
   const [filter, setFilter] = useState("all");
   const [token, setToken] = useState("");
   const [error, setError] = useState("");
+  const [loginError, setLoginError] = useState("");
   const [reportsReady, setReportsReady] = useState(false);
   const [splashElapsed, setSplashElapsed] = useState(false);
+  const [mapOffline, setMapOffline] = useState(() => !navigator.onLine);
 
   const load = useCallback(() => api("/reports")
     .then((d) => { setReports(d); setError(""); })
@@ -61,6 +63,17 @@ export default function App() {
     return () => clearTimeout(id);
   }, []);
 
+  useEffect(() => {
+    const handleOnline = () => setMapOffline(false);
+    const handleOffline = () => setMapOffline(true);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
+
   const act = (promise) => promise.then(load).catch((e) => setError(e.message));
 
   async function login(e) {
@@ -69,7 +82,8 @@ export default function App() {
       const d = await api("/login", json("POST", { password: e.target.password.value }));
       setToken(d.token);
       setError("");
-    } catch (err) { setError(err.message); }
+      setLoginError("");
+    } catch (err) { setLoginError(err.message); }
   }
 
   const shown = reports
@@ -134,8 +148,16 @@ export default function App() {
             </div>
             <p className="panel-hint">Click the map to mark a spot</p>
           </div>
-          <MapContainer center={[24.89, 67.08]} zoom={11} className="map">
-            <TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="&copy; OpenStreetMap contributors" />
+          <MapContainer center={[24.89, 67.08]} zoom={11}
+            maxBounds={[[24.6, 66.6], [25.7, 67.7]]} maxBoundsViscosity={1}
+            className={`map ${mapOffline ? "map-offline" : ""}`}>
+            {!mapOffline && (
+              <TileLayer
+                url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+                attribution="&copy; OpenStreetMap contributors"
+                eventHandlers={{ tileerror: () => setMapOffline(true) }}
+              />
+            )}
             <Picker spot={spot} onPick={setSpot} />
             {shown.map((r) => (
               <CircleMarker key={r._id} center={[r.lat, r.lng]} radius={8 + Math.min(r.voters.length, 12)}
@@ -151,12 +173,18 @@ export default function App() {
               </CircleMarker>
             ))}
           </MapContainer>
+          {mapOffline && (
+            <p className="map-offline-notice" role="status">
+              Map imagery is unavailable. You can still mark a point and choose an area manually.
+              <button type="button" disabled={!navigator.onLine} onClick={() => setMapOffline(false)}>Retry map</button>
+            </p>
+          )}
           <div className="legend">
             {Object.entries(COLORS).map(([k, c]) => <span key={k} className="legend-item"><i style={{ background: c }} />{LABELS[k]}</span>)}
             <span className="legend-item"><i style={{ background: "#2e9b6a" }} />Resolved</span>
           </div>
         </div>
-        <ReportForm spot={spot} setSpot={setSpot} onSaved={load} />
+        <ReportForm spot={spot} setSpot={setSpot} onSaved={load} mapOffline={mapOffline} />
       </main>
 
       <section className="reports">
@@ -214,9 +242,10 @@ export default function App() {
             <summary>Admin login</summary>
             <p className="admin-help">There is no default password. Use the value configured as <code>ADMIN_PASSWORD</code> by the site administrator.</p>
             <form className="admin-form" onSubmit={login}>
-              <input name="password" type="password" placeholder="Admin password" required />
+            <input name="password" type="password" placeholder="Admin password" autoComplete="current-password" required onChange={() => setLoginError("")} />
               <button type="submit">Log in</button>
             </form>
+          {loginError && <p className="login-error" role="alert">{loginError}</p>}
           </details>
         )}
       </section>
