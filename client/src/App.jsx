@@ -42,18 +42,24 @@ export default function App() {
   const [filter, setFilter] = useState("all");
   const [token, setToken] = useState("");
   const [error, setError] = useState("");
-  const [initialLoading, setInitialLoading] = useState(true);
+  const [reportsReady, setReportsReady] = useState(false);
+  const [splashElapsed, setSplashElapsed] = useState(false);
 
   const load = useCallback(() => api("/reports")
     .then((d) => { setReports(d); setError(""); })
     .catch(() => setError("Can't reach the server. Check that it is running."))
-    .finally(() => setInitialLoading(false)), []);
+    .finally(() => setReportsReady(true)), []);
 
   useEffect(() => {
     load();
     const id = setInterval(load, 15000);
     return () => clearInterval(id);
   }, [load]);
+
+  useEffect(() => {
+    const id = setTimeout(() => setSplashElapsed(true), 1300);
+    return () => clearTimeout(id);
+  }, []);
 
   const act = (promise) => promise.then(load).catch((e) => setError(e.message));
 
@@ -73,11 +79,11 @@ export default function App() {
   const resolved = reports.length - open;
   const countFor = (type) => type === "all" ? reports.length : reports.filter((r) => r.type === type).length;
 
-  if (initialLoading) {
+  if (!reportsReady || !splashElapsed) {
     return (
       <main className="loading-screen" role="status" aria-live="polite">
         <figure className="loading-portrait loading-portrait-left">
-          <img src="/quaid-e-azam.svg" alt="Illustration of Quaid-e-Azam Muhammad Ali Jinnah" />
+          <img src="/quaid-e-Azam.webp" alt="Portrait of Quaid-e-Azam Muhammad Ali Jinnah" />
           <figcaption><strong>Quaid-e-Azam</strong><span>Founder of Pakistan</span></figcaption>
         </figure>
         <div className="loading-content">
@@ -88,7 +94,7 @@ export default function App() {
           <small>Loading live water reports...</small>
         </div>
         <figure className="loading-portrait loading-portrait-right">
-          <img src="/allama-iqbal.svg" alt="Illustration of Allama Muhammad Iqbal" />
+          <img src="/Allama%20Iqbal.webp" alt="Portrait of Allama Muhammad Iqbal" />
           <figcaption><strong>Allama Iqbal</strong><span>Poet and philosopher</span></figcaption>
         </figure>
       </main>
