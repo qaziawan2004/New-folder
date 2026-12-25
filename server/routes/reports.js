@@ -1,12 +1,15 @@
 import { Router } from "express";
 import multer from "multer";
-import jwt from "jsonwebtoken";
 import { put } from "@vercel/blob";
 import Report from "../models/Report.js";
+import Rating from "../models/Rating.js";
+import { requireRole } from "../auth.js";
 
 const router = Router();
 const ext = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 const isVercel = process.env.VERCEL === "1";
+const requireUser = requireRole("user");
+const requireAdmin = requireRole("admin");
 const upload = multer({
   storage: isVercel
     ? multer.memoryStorage()
@@ -18,26 +21,40 @@ const upload = multer({
   fileFilter: (req, file, cb) => cb(null, file.mimetype in ext),
 });
 
-const admin = (req, res, next) => {
-  try {
-    jwt.verify(req.headers.authorization?.split(" ")[1], process.env.JWT_SECRET);
-    next();
-  } catch {
-    res.status(401).json({ message: "Please log in again" });
+async function listReports({ includeRatings = false, userId } = {}) {
+  const reports = await Report.find().sort({ createdAt: -1 }).limit(300).lean();
+  const reportIds = reports.map(({ _id }) => _id);
+  const ratings = reportIds.length
+    ? await Rating.find({ reportId: { $in: reportIds } }).select("reportId userId stars createdAt").lean()
+    : [];
+  const byReport = new Map();
+  for (const rating of ratings) {
+    const key = String(rating.reportId);
+    byReport.set(key, [...(byReport.get(key) || []), rating]);
   }
-};
 
-router.post("/login", (req, res) => {
-  if (req.body?.password !== process.env.ADMIN_PASSWORD)
-    return res.status(401).json({ message: "Wrong admin password. Check ADMIN_PASSWORD in the server environment." });
-  res.json({ token: jwt.sign({ role: "admin" }, process.env.JWT_SECRET, { expiresIn: "8h" }) });
-});
+  return reports.map((report) => {
+    const entries = byReport.get(String(report._id)) || [];
+    const result = { ...report, ratingCount: entries.length };
+    if (includeRatings) result.ratings = entries;
+    if (userId) result.myRating = entries.find((rating) => rating.userId === userId)?.stars || null;
+    return result;
+  });
+}
 
 router.get("/reports", async (req, res) => {
-  res.json(await Report.find().sort({ createdAt: -1 }).limit(300));
+  res.json(await listReports());
 });
 
-router.post("/reports", upload.single("photo"), async (req, res) => {
+router.get("/user/reports", requireUser, async (req, res) => {
+  res.json(await listReports({ userId: req.auth.id }));
+});
+
+router.get("/admin/reports", requireAdmin, async (req, res) => {
+  res.json(await listReports({ includeRatings: true }));
+});
+
+router.post("/reports", requireUser, upload.single("photo"), async (req, res) => {
   const { type, description, area, lat, lng } = req.body ?? {};
   let photo;
   if (req.file) {
@@ -54,15 +71,44 @@ router.post("/reports", upload.single("photo"), async (req, res) => {
   res.status(201).json(await Report.create({ type, description, area, lat, lng, photo }));
 });
 
-router.post("/reports/:id/vote", async (req, res) => {
-  const voter = String(req.body?.voter ?? "").slice(0, 40);
-  if (!voter) return res.status(400).json({ message: "Missing voter" });
+router.post("/reports/:id/vote", requireUser, async (req, res) => {
+  const voter = req.auth.id;
   const report = await Report.findByIdAndUpdate(req.params.id,
     { $addToSet: { voters: voter } }, { returnDocument: "after" });
   res.status(report ? 200 : 404).json(report ?? { message: "Not found" });
 });
 
-router.patch("/reports/:id", admin, async (req, res) => {
+router.post("/reports/:id/ratings", requireUser, async (req, res) => {
+  const { stars } = req.body ?? {};
+  if (!Number.isInteger(stars) || stars < 1 || stars > 5) {
+    return res.status(400).json({ message: "Choose a rating from 1 to 5 stars." });
+  }
+  const report = await Report.findById(req.params.id).select("status");
+  if (!report) return res.status(404).json({ message: "Report not found." });
+  if (report.status !== "resolved") {
+    return res.status(409).json({ message: "You can rate a report after it is resolved." });
+  }
+
+  const filter = { reportId: report._id, userId: req.auth.id };
+  let rating;
+  try {
+    rating = await Rating.findOneAndUpdate(filter, { $set: { stars } }, {
+      upsert: true,
+      returnDocument: "after",
+      runValidators: true,
+      setDefaultsOnInsert: true,
+    });
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+    rating = await Rating.findOneAndUpdate(filter, { $set: { stars } }, {
+      returnDocument: "after",
+      runValidators: true,
+    });
+  }
+  return res.json({ stars: rating.stars });
+});
+
+router.patch("/reports/:id", requireAdmin, async (req, res) => {
   const report = await Report.findByIdAndUpdate(req.params.id,
     { status: req.body?.status }, { returnDocument: "after", runValidators: true });
   res.status(report ? 200 : 404).json(report ?? { message: "Not found" });

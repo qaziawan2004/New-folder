@@ -53,7 +53,7 @@ const CONCERN_GUIDANCE = {
 const normalize = (value) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
 const isInKarachi = ({ lat, lng }) => lat >= 24.6 && lat <= 25.7 && lng >= 66.6 && lng <= 67.7;
 
-export default function ReportForm({ spot, setSpot, onSaved, mapOffline }) {
+export default function ReportForm({ spot, setSpot, onSaved, mapOffline, userToken }) {
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [type, setType] = useState("shortage");
@@ -140,7 +140,10 @@ export default function ReportForm({ spot, setSpot, onSaved, mapOffline }) {
   }, [mapOffline, spot]);
 
   const locate = () => {
+    setAreaStatus("Getting your location...");
+    setMsg("");
     if (!navigator.geolocation) {
+      setAreaStatus("");
       setMsg("Location isn't available in this browser. Click the map instead.");
       return;
     }
@@ -148,13 +151,21 @@ export default function ReportForm({ spot, setSpot, onSaved, mapOffline }) {
       (p) => {
         const location = { lat: p.coords.latitude, lng: p.coords.longitude };
         if (!isInKarachi(location)) {
+          setAreaStatus("");
           setMsg("Your location is outside the Karachi reporting area. Click the map to choose a Karachi location.");
           return;
         }
+        areaEdited.current = false;
+        geocodingUnavailable.current = false;
+        setArea("");
+        setAreaStatus("Finding the area name for your location...");
         setMsg("");
         setSpot(location);
       },
-      () => setMsg("Couldn't get your location. Click the map instead."),
+      () => {
+        setAreaStatus("");
+        setMsg("Couldn't get your location. Click the map instead.");
+      },
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
     );
   };
@@ -168,7 +179,11 @@ export default function ReportForm({ spot, setSpot, onSaved, mapOffline }) {
     body.append("lng", spot.lng);
     setBusy(true);
     try {
-      await api("/reports", { method: "POST", body });
+      await api("/reports", {
+        method: "POST",
+        body,
+        headers: { Authorization: `Bearer ${userToken}` },
+      });
       form.reset();
       setType("shortage");
       setArea("");

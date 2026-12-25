@@ -3,7 +3,10 @@ import express from "express";
 import cors from "cors";
 import mongoose from "mongoose";
 import { mkdirSync } from "node:fs";
+import auth from "./routes/auth.js";
 import reports from "./routes/reports.js";
+import Rating from "./models/Rating.js";
+import User from "./models/User.js";
 
 const { PORT = 5170, MONGO_URI, ADMIN_PASSWORD, JWT_SECRET } = process.env;
 if (!MONGO_URI || !ADMIN_PASSWORD || !JWT_SECRET) {
@@ -19,6 +22,7 @@ const app = express();
 if (!isVercel) mkdirSync("uploads", { recursive: true });
 app.use(cors({ origin: allowedOrigins?.length ? allowedOrigins : true }), express.json());
 app.use("/uploads", express.static("uploads"));
+app.use("/api", auth);
 app.use("/api", reports);
 app.get("/healthz", (req, res) => res.json({ status: "ok" }));
 app.use((err, req, res, next) => {
@@ -28,6 +32,7 @@ app.use((err, req, res, next) => {
 });
 
 await mongoose.connect(MONGO_URI);
+await Promise.all([User.init(), Rating.init()]);
 if (!isVercel) app.listen(PORT, () => console.log(`API on http://localhost:${PORT}`));
 
 export default app;
