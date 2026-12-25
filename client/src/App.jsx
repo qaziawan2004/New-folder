@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { MapContainer, TileLayer, CircleMarker, Popup, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import "./App.css";
@@ -46,6 +46,7 @@ export default function App() {
   const [reportsReady, setReportsReady] = useState(false);
   const [splashElapsed, setSplashElapsed] = useState(false);
   const [mapOffline, setMapOffline] = useState(() => !navigator.onLine);
+  const tileErrorCount = useRef(0);
 
   const load = useCallback(() => api("/reports")
     .then((d) => { setReports(d); setError(""); })
@@ -64,7 +65,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const handleOnline = () => setMapOffline(false);
+    const handleOnline = () => {
+      tileErrorCount.current = 0;
+      setMapOffline(false);
+    };
     const handleOffline = () => setMapOffline(true);
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
@@ -73,6 +77,12 @@ export default function App() {
       window.removeEventListener("offline", handleOffline);
     };
   }, []);
+
+  const handleTileError = () => {
+    tileErrorCount.current += 1;
+    if (tileErrorCount.current >= 3) setMapOffline(true);
+  };
+  const handleTileLoad = () => { tileErrorCount.current = 0; };
 
   const act = (promise) => promise.then(load).catch((e) => setError(e.message));
 
@@ -155,7 +165,7 @@ export default function App() {
               <TileLayer
                 url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
                 attribution="&copy; OpenStreetMap contributors"
-                eventHandlers={{ tileerror: () => setMapOffline(true) }}
+                eventHandlers={{ tileerror: handleTileError, tileload: handleTileLoad }}
               />
             )}
             <Picker spot={spot} onPick={setSpot} />
@@ -176,7 +186,10 @@ export default function App() {
           {mapOffline && (
             <p className="map-offline-notice" role="status">
               Map imagery is unavailable. You can still mark a point and choose an area manually.
-              <button type="button" disabled={!navigator.onLine} onClick={() => setMapOffline(false)}>Retry map</button>
+              <button type="button" disabled={!navigator.onLine} onClick={() => {
+                tileErrorCount.current = 0;
+                setMapOffline(false);
+              }}>Retry map</button>
             </p>
           )}
           <div className="legend">
