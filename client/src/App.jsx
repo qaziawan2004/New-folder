@@ -3,14 +3,12 @@ import { MapContainer, TileLayer, CircleMarker, Popup, useMap, useMapEvents } fr
 import "leaflet/dist/leaflet.css";
 import "./App.css";
 import { api, json, BASE } from "./api";
+import AuthPanel from "./AuthPanel";
 import ReportForm from "./ReportForm";
 import RainBanner from "./RainBanner";
 
 const COLORS = { shortage: "#e67e22", leakage: "#1e88c8", flooding: "#7c4dbe" };
 const LABELS = { all: "All reports", shortage: "Shortage", leakage: "Leakage", flooding: "Flooding" };
-
-let voter = localStorage.getItem("voter");
-if (!voter) localStorage.setItem("voter", (voter = crypto.randomUUID()));
 
 function Picker({ spot, onPick }) {
   const [hoverSpot, setHoverSpot] = useState(null);
@@ -36,11 +34,73 @@ function Picker({ spot, onPick }) {
   );
 }
 
+function RatingPrompt({ report, userToken, onRated }) {
+  const [stars, setStars] = useState(report.myRating || 0);
+  const [busy, setBusy] = useState(false);
+  const [ratingError, setRatingError] = useState("");
+
+  async function submitRating() {
+    if (!stars || busy) return;
+    setBusy(true);
+    setRatingError("");
+    try {
+      await api(`/reports/${report._id}/ratings`, json("POST", { stars }, userToken));
+      onRated();
+    } catch (err) {
+      setRatingError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="rating-prompt">
+      <div>
+        <strong>{report.myRating ? "Thanks for rating this resolution" : "Was this resolved satisfactorily?"}</strong>
+        <small>{report.ratingCount || 0} community rating{report.ratingCount === 1 ? "" : "s"}</small>
+      </div>
+      <div className="rating-stars" role="group" aria-label={`Rate resolution for ${report.area}`}>
+        {[1, 2, 3, 4, 5].map((value) => (
+          <button key={value} type="button" aria-label={`${value} star${value === 1 ? "" : "s"}`}
+            aria-pressed={stars === value} onClick={() => setStars(value)}>
+            {stars >= value ? "★" : "☆"}
+          </button>
+        ))}
+      </div>
+      <button type="button" className="rating-submit" disabled={!stars || busy} onClick={submitRating}>
+        {busy ? "Sending..." : report.myRating ? "Update rating" : "Send rating"}
+      </button>
+      {ratingError && <p className="rating-error" role="alert">{ratingError}</p>}
+    </div>
+  );
+}
+
+function AdminRatingSummary({ ratings }) {
+  const average = ratings.length
+    ? (ratings.reduce((total, rating) => total + rating.stars, 0) / ratings.length).toFixed(1)
+    : "—";
+  return (
+    <div className="admin-rating-summary">
+      <strong>Ratings: {average} / 5 ({ratings.length})</strong>
+      {ratings.length > 0 && (
+        <ul>
+          {ratings.map((rating) => (
+            <li key={`${rating.userId}-${rating.createdAt}`}>
+              {rating.stars} star{rating.stars === 1 ? "" : "s"} · {new Date(rating.createdAt).toLocaleDateString()}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export default function App() {
   const [reports, setReports] = useState([]);
   const [spot, setSpot] = useState(null);
   const [filter, setFilter] = useState("all");
   const [token, setToken] = useState("");
+  const [userSession, setUserSession] = useState(null);
   const [error, setError] = useState("");
   const [loginError, setLoginError] = useState("");
   const [reportsReady, setReportsReady] = useState(false);
@@ -48,10 +108,15 @@ export default function App() {
   const [mapOffline, setMapOffline] = useState(() => !navigator.onLine);
   const tileErrorCount = useRef(0);
 
-  const load = useCallback(() => api("/reports")
+  const load = useCallback(() => {
+    const endpoint = token ? "/admin/reports" : userSession ? "/user/reports" : "/reports";
+    const activeToken = token || userSession?.token;
+    const options = activeToken ? { headers: { Authorization: `Bearer ${activeToken}` } } : {};
+    return api(endpoint, options)
     .then((d) => { setReports(d); setError(""); })
     .catch((err) => setError(err.message || "Could not load reports from the API."))
-    .finally(() => setReportsReady(true)), []);
+    .finally(() => setReportsReady(true));
+  }, [token, userSession]);
 
   useEffect(() => {
     load();
@@ -91,6 +156,7 @@ export default function App() {
     try {
       const d = await api("/login", json("POST", { password: e.target.password.value }));
       setToken(d.token);
+      setUserSession(null);
       setError("");
       setLoginError("");
     } catch (err) { setLoginError(err.message); }
@@ -197,7 +263,28 @@ export default function App() {
             <span className="legend-item"><i style={{ background: "#2e9b6a" }} />Resolved</span>
           </div>
         </div>
-        <ReportForm spot={spot} setSpot={setSpot} onSaved={load} mapOffline={mapOffline} />
+        {token ? (
+          <section className="admin-mode-card" aria-label="Administrator session">
+            <p className="panel-kicker">Administrator</p>
+            <h2>Full report review</h2>
+            <p>Update report statuses and review community ratings below.</p>
+          </section>
+        ) : userSession ? (
+          <div className="user-session-workspace">
+            <div className="user-session-bar">
+              <span>Signed in as <strong>{userSession.user.email}</strong></span>
+              <button type="button" onClick={() => setUserSession(null)}>Sign out</button>
+            </div>
+            <ReportForm spot={spot} setSpot={setSpot} onSaved={load}
+              mapOffline={mapOffline} userToken={userSession.token} />
+          </div>
+        ) : (
+          <AuthPanel onAuthenticated={(session) => {
+            setToken("");
+            setUserSession(session);
+            setError("");
+          }} />
+        )}
       </main>
 
       <section className="reports">
@@ -228,13 +315,24 @@ export default function App() {
                 <h3>{r.area}</h3>
                 <p>{r.description}</p>
                 <small className="meta">{new Date(r.createdAt).toLocaleString()}</small>
+                {r.status === "resolved" && (
+                  token
+                    ? <AdminRatingSummary ratings={r.ratings || []} />
+                    : userSession
+                      ? <RatingPrompt report={r} userToken={userSession.token} onRated={load} />
+                      : <p className="public-rating-summary">{r.ratingCount || 0} community ratings · Sign in to rate this resolution.</p>
+                )}
               </div>
               {r.photo && <img className="report-photo" src={r.photo.startsWith("http") ? r.photo : BASE + r.photo} alt={`${r.type} in ${r.area}`} />}
               <div className="report-actions">
-                <button className="vote-btn" disabled={r.voters.includes(voter)}
-                  onClick={() => act(api(`/reports/${r._id}/vote`, json("POST", { voter })))}>
-                  <span className="vote-icon">▲</span> Me too <span className="vote-count">{r.voters.length}</span>
-                </button>
+                {userSession && !token ? (
+                  <button className="vote-btn" disabled={r.voters.includes(userSession.user.id)}
+                    onClick={() => act(api(`/reports/${r._id}/vote`, json("POST", {}, userSession.token)))}>
+                    <span className="vote-icon">▲</span> Me too <span className="vote-count">{r.voters.length}</span>
+                  </button>
+                ) : !token ? (
+                  <p className="report-action-note">Sign in to confirm this report.</p>
+                ) : null}
                 {token && (
                   <label className="status-control">
                     <span>Status</span>
@@ -250,18 +348,35 @@ export default function App() {
           ))}
         </ul>
 
-        {!token && (
+        {token ? (
+          <div className="admin-session">
+            <p>Administrator session active. Your access expires after 8 hours.</p>
+            <button type="button" onClick={() => { setToken(""); setLoginError(""); setError(""); }}>Sign out</button>
+          </div>
+        ) : (
           <details className="admin">
             <summary>Admin login</summary>
             <p className="admin-help">There is no default password. Use the value configured as <code>ADMIN_PASSWORD</code> by the site administrator.</p>
             <form className="admin-form" onSubmit={login}>
-            <input name="password" type="password" placeholder="Admin password" autoComplete="current-password" required onChange={() => setLoginError("")} />
+              <input name="password" type="password" placeholder="Admin password" autoComplete="current-password" required onChange={() => setLoginError("")} />
               <button type="submit">Log in</button>
             </form>
-          {loginError && <p className="login-error" role="alert">{loginError}</p>}
+            {loginError && <p className="login-error" role="alert">{loginError}</p>}
           </details>
         )}
       </section>
+      <footer className="site-footer">
+        <div className="nextdel-brand" aria-label="NextDel Solution">
+          <span className="nextdel-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <path d="M7 24V8l18 16V8" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M25 24h-6" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+            </svg>
+          </span>
+          <span><strong>NextDel Solution</strong><small>Community technology</small></span>
+        </div>
+        <p>Made by <strong>Mudassir Naveed</strong></p>
+      </footer>
     </div>
   );
 }
