@@ -1,29 +1,60 @@
-import { scrypt as scryptCallback, randomBytes, timingSafeEqual } from "node:crypto";
+import bcrypt from "bcrypt";
+import { createHash, createHmac, randomInt, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import jwt from "jsonwebtoken";
 
 const scrypt = promisify(scryptCallback);
-const PASSWORD_COST = { N: 16384, r: 8, p: 1 };
+const BCRYPT_ROUNDS = 12;
+const BCRYPT_PASSWORD_PREFIX = "bcrypt-sha256:";
+
+function bcryptInput(password) {
+  return createHash("sha256").update("WaterCrisesAlert\0").update(password).digest("hex");
+}
 
 export async function hashPassword(password) {
-  const salt = randomBytes(16).toString("hex");
-  const derivedKey = await scrypt(password, salt, 64, { ...PASSWORD_COST, maxmem: 64 * 1024 * 1024 });
-  return `scrypt$${PASSWORD_COST.N}$${PASSWORD_COST.r}$${PASSWORD_COST.p}$${salt}$${Buffer.from(derivedKey).toString("hex")}`;
+  const hash = await bcrypt.hash(bcryptInput(password), BCRYPT_ROUNDS);
+  return `${BCRYPT_PASSWORD_PREFIX}${hash}`;
 }
 
 export async function verifyPassword(password, encoded) {
-  const [algorithm, n, r, p, salt, hash] = encoded.split("$");
+  if (typeof password !== "string" || typeof encoded !== "string") return false;
+  if (encoded.startsWith(BCRYPT_PASSWORD_PREFIX)) {
+    return bcrypt.compare(bcryptInput(password), encoded.slice(BCRYPT_PASSWORD_PREFIX.length));
+  }
+  if (encoded.startsWith("$2")) return bcrypt.compare(password, encoded);
+
+  return verifyLegacyScrypt(password, encoded);
+}
+
+async function verifyLegacyScrypt(password, encoded) {
+  const [algorithm, n, r, p, storedSalt, hash] = encoded.split("$");
   if (algorithm !== "scrypt" || !/^\d+$/.test(n) || !/^\d+$/.test(r) || !/^\d+$/.test(p)
-    || !/^[a-f0-9]{32}$/.test(salt) || !/^[a-f0-9]{128}$/.test(hash)) return false;
+    || !/^[a-f0-9]{32}$/.test(storedSalt) || !/^[a-f0-9]{128}$/.test(hash)) return false;
 
   const expected = Buffer.from(hash, "hex");
-  const actual = Buffer.from(await scrypt(password, salt, expected.length, {
+  const actual = Buffer.from(await scrypt(password, storedSalt, expected.length, {
     N: Number(n),
     r: Number(r),
     p: Number(p),
     maxmem: 64 * 1024 * 1024,
   }));
   return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+export function generateOtp() {
+  return String(randomInt(100000, 1000000));
+}
+
+export function hashOtp(challengeId, otp) {
+  return createHmac("sha256", process.env.JWT_SECRET).update(`${challengeId}:${otp}`).digest("hex");
+}
+
+export function verifyOtp(challengeId, otp, encoded) {
+  if (typeof otp !== "string" || !/^\d{6}$/.test(otp)
+    || typeof encoded !== "string" || !/^[a-f0-9]{64}$/.test(encoded)) return false;
+  const expected = Buffer.from(encoded, "hex");
+  const actual = Buffer.from(hashOtp(challengeId, otp), "hex");
+  return timingSafeEqual(actual, expected);
 }
 
 export function createToken(subject, role) {

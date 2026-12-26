@@ -5,6 +5,7 @@ import mongoose from "mongoose";
 import { mkdirSync } from "node:fs";
 import auth from "./routes/auth.js";
 import reports from "./routes/reports.js";
+import LoginChallenge from "./models/LoginChallenge.js";
 import Rating from "./models/Rating.js";
 import User from "./models/User.js";
 
@@ -32,7 +33,7 @@ app.use((err, req, res, next) => {
 });
 
 await mongoose.connect(MONGO_URI);
-await Promise.all([User.init(), Rating.init()]);
+await Promise.all([User.init(), LoginChallenge.init(), Rating.init()]);
 if (!isVercel) app.listen(PORT, () => console.log(`API on http://localhost:${PORT}`));
 
 export default app;

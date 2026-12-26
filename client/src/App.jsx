@@ -198,6 +198,7 @@ export default function App() {
           <p className="eyebrow">Karachi Water Watch</p>
           <h1>Water Crises <span>Alert</span></h1>
           <p className="hero-sub">Report water shortages, leakages, and flooding — and track fixes in real time.</p>
+          {userSession && <p className="hero-greeting">Welcome {userSession.user.name}</p>}
           <div className="hero-stats">
             <div className="stat"><strong>{open}</strong><span>Open issues</span></div>
             <div className="stat"><strong>{resolved}</strong><span>Resolved</span></div>
@@ -272,7 +273,7 @@ export default function App() {
         ) : userSession ? (
           <div className="user-session-workspace">
             <div className="user-session-bar">
-              <span>Signed in as <strong>{userSession.user.email}</strong></span>
+              <span>Signed in as <strong>{userSession.user.name}</strong> · {userSession.user.email}</span>
               <button type="button" onClick={() => setUserSession(null)}>Sign out</button>
             </div>
             <ReportForm spot={spot} setSpot={setSpot} onSaved={load}

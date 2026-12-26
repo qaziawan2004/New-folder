@@ -173,6 +173,7 @@ body {
   font-size: 1.05rem;
   color: #d9f2ef;
 }
+.hero-greeting { margin: 12px 0 0; font-size: 1.15rem; font-weight: 700; color: #fff; }
 
 .hero-stats {
   display: flex;
@@ -399,6 +400,8 @@ body {
 .auth-switch button.active { background: #fff; color: var(--water-dark); box-shadow: 0 2px 8px rgba(18, 59, 58, 0.1); }
 .user-auth-form { display: flex; flex-direction: column; gap: 14px; }
 .auth-error { margin: 0; color: #a33b31; font-size: 0.84rem; }
+.auth-notice { margin: 0; color: #287554; font-size: 0.84rem; line-height: 1.5; }
+.auth-back { align-self: flex-start; padding: 4px 0; border: 0; background: transparent; color: var(--water-dark); font-weight: 700; cursor: pointer; }
 .user-session-workspace { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .user-session-bar,
 .admin-session {

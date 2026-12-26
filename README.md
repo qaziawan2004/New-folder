@@ -4,12 +4,12 @@ Community reports for Karachi water shortages, leakages, and flooding, with a li
 
 ## Accounts and ratings
 
-The map and public reports can be viewed without signing in. Users create an account with an email and password to submit reports, confirm issues, and rate resolved reports. User passwords are stored as scrypt hashes. Admin access is separate and uses the server's `ADMIN_PASSWORD`; the admin view can update report status and review rating details. There is no default admin password.
+The map and public reports can be viewed without signing in. Users create an account with their name, father's name, email, and password to submit reports, confirm issues, and rate resolved reports. Passwords are stored as bcrypt hashes (existing scrypt hashes continue to work). Sign-in requires the email and password followed by a one-time code sent to that email; codes expire after 10 minutes and allow up to five attempts. Configure SMTP on the API server to deliver sign-in codes. Admin access is separate and uses the server's `ADMIN_PASSWORD`; the admin view can update report status and review rating details. There is no default admin password.
 
 ## Run locally
 
 1. Install dependencies in `client` and `server` with `npm install`.
-2. Copy `server/.env.example` to `server/.env` and set `MONGO_URI`, `ADMIN_PASSWORD`, and `JWT_SECRET`.
+2. Copy `server/.env.example` to `server/.env` and set `MONGO_URI`, `ADMIN_PASSWORD`, `JWT_SECRET`, and the SMTP settings (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `SMTP_FROM`).
 3. Start MongoDB.
 4. In `server`, run `npm start`.
 5. In `client`, run `npm run dev` and open the URL Vite prints.
@@ -30,15 +30,16 @@ Deploy the frontend and API as two Vercel projects from this repository:
    - `ADMIN_PASSWORD`: a strong admin password.
    - `JWT_SECRET`: a long, randomly generated secret.
    - `CLIENT_ORIGIN`: the deployed frontend origin, such as `https://your-app.vercel.app`.
+   - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `SMTP_FROM`: credentials and sender address for an SMTP account that can send sign-in codes. Set `SMTP_SECURE=true` when using implicit TLS (commonly port 465); port 587 uses `false`.
 5. Deploy and verify `https://your-api.vercel.app/healthz` returns `{"status":"ok"}`.
 
 ### Frontend project
 
 1. Import the same repository as a second Vercel project and set **Root Directory** to `client`.
-2. Add `VITE_API_URL` with the API origin only, such as `https://your-api.vercel.app` (no trailing slash and no `/api`).
+2. Add `VITE_API_URL` with the deployed API origin only, such as `https://your-api.vercel.app` (no trailing slash and no `/api`). Do not set it to the frontend URL.
 3. Deploy. If the frontend URL changes, update `CLIENT_ORIGIN` in the API project and redeploy it.
 
-Vercel builds `VITE_API_URL` into the frontend, so set it before deploying. The admin login uses the API project's `ADMIN_PASSWORD`; an HTTP 401 means the submitted password does not match that environment variable. Change the variable in Vercel rather than disabling authentication.
+Vercel builds `VITE_API_URL` into the frontend, so set it before deploying and redeploy after changing it. The current frontend-only deployment does not provide API routes: if `/api/reports` on the frontend URL returns the app's HTML page, deploy the API project above and point `VITE_API_URL` to that API's origin. The admin login uses the API project's `ADMIN_PASSWORD`; an HTTP 401 means the submitted password did not match that environment variable. Change the variable in Vercel rather than disabling authentication.
 
 After both projects are deployed, verify the API project's `/healthz` returns `{"status":"ok"}` and `/api/reports` returns JSON. Set the frontend's `VITE_API_URL` to the API project's origin (not the frontend URL), then redeploy the frontend so the value is included in its build.
 
